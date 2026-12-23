@@ -23,6 +23,8 @@ Cada PDF deve ter **uma página por documento**. Antes de gerar o arquivo, o pro
 4. Escolha a ordem e confira o arquivo de saída.
 5. Clique em **Executar**.
 
+As janelas têm duas abas: **Intercalar por chave** (esta) e **Juntar vários PDFs** (seção abaixo).
+
 Requisitos: Windows 10 ou 11, 64 bits. O antivírus pode alertar, porque o executável não é assinado.
 
 ### OCR rápido (recomendado para PDF em imagem)
@@ -54,6 +56,18 @@ MesclarPDF.exe --cli doc1.pdf doc2.pdf saida.pdf [x0,y0,x1,y1]
 ```
 
 O último argumento é opcional: a região da chave do Documento 2, em % da página. O resultado fica em `saida.pdf` e o status em `saida.pdf.log.txt`. Esse modo usa os padrões iniciais e a ordem crescente.
+
+## Juntar vários PDFs
+
+A aba **Juntar vários PDFs** concatena qualquer quantidade de PDFs, na ordem da lista, sem OCR e sem recompressão (só copia as páginas).
+
+1. Clique em **Adicionar arquivos...** ou **Adicionar pasta...** (a pasta entra em ordem natural: `p2` antes de `p10`).
+2. Ajuste a ordem com **Subir**, **Descer** ou **Ordenar por nome**. **Remover** e **Limpar** tiram itens da lista.
+3. Confira o arquivo de saída e clique em **Juntar**.
+
+Medido na máquina de teste: 2 PDFs (1.796 páginas, 611 MB) em cerca de 3 s; 300 arquivos de 1 página em cerca de 2,5 s. PDF protegido por senha ou corrompido para o processo e informa o nome do arquivo.
+
+Linha de comando: `MesclarPDF.exe --juntar saida.pdf a.pdf b.pdf c.pdf ...` (status em `saida.pdf.log.txt`).
 
 ## Rodar pelo código
 
