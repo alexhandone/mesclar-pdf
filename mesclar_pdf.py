@@ -131,8 +131,8 @@ def ler_chaves(path, padrao, regiao, dpi, workers, threads, progresso, cancelar,
     return chaves
 
 
-def mesclar(p1, p2, saida, pad1, pad2, regiao, dpi, decrescente, progresso, cancelar, linha1=None, linha2=None):
-    """Retorna (ok, mensagem)."""
+def mesclar(p1, p2, saida, pad1, pad2, regiao, dpi, decrescente, progresso, cancelar, linha1=None, linha2=None, so_doc1=False):
+    """Retorna (ok, mensagem). so_doc1: ignora as páginas do Doc 2 sem par no Doc 1."""
     cpu = os.cpu_count() or 2
     workers = max(1, min(4, cpu // 2))
     threads = max(1, cpu // workers)
@@ -140,17 +140,19 @@ def mesclar(p1, p2, saida, pad1, pad2, regiao, dpi, decrescente, progresso, canc
     k2 = ler_chaves(p2, pad2, regiao, dpi, workers, threads, progresso, cancelar, "Doc 2", linha2)
 
     sem1 = [i + 1 for i, k in enumerate(k1) if k is None]
-    sem2 = [i + 1 for i, k in enumerate(k2) if k is None]
+    sem2 = [] if so_doc1 else [i + 1 for i, k in enumerate(k2) if k is None]
     if sem1 or sem2:
         return False, (f"Chave não encontrada.\nDoc 1, páginas: {sem1[:20]}\nDoc 2, páginas: {sem2[:20]}\n"
                        "Ajuste o padrão ou a região do OCR em 'Opções avançadas'.")
     dup1 = {k for k in k1 if k1.count(k) > 1} if len(set(k1)) != len(k1) else set()
     dup2 = {k for k in k2 if k2.count(k) > 1} if len(set(k2)) != len(k2) else set()
+    if so_doc1:
+        dup2 &= set(k1)  # repetição só importa se a chave está no Doc 1
     if dup1 or dup2:
         return False, f"Chaves repetidas.\nDoc 1: {sorted(dup1)[:20]}\nDoc 2: {sorted(dup2)[:20]}"
-    m2 = {k: i for i, k in enumerate(k2)}
+    m2 = {k: i for i, k in enumerate(k2) if k is not None}
     s1 = [k for k in k1 if k not in m2]
-    s2 = sorted(set(k2) - set(k1))
+    s2 = [] if so_doc1 else sorted(set(k2) - set(k1))
     if s1 or s2:
         return False, (f"Sem par.\nDoc 1 sem Doc 2: {s1[:20]} (total {len(s1)})\n"
                        f"Doc 2 sem Doc 1: {s2[:20]} (total {len(s2)})")
@@ -180,7 +182,8 @@ def mesclar(p1, p2, saida, pad1, pad2, regiao, dpi, decrescente, progresso, canc
     progresso(2, 3, "Salvando (pode demorar)")
     out.save(saida, garbage=1, deflate=False)
     progresso(3, 3, "Concluído")
-    return True, f"Pronto: {total} pares, {out.page_count} páginas.\n{saida}"
+    ign = f" {d2.page_count - total} páginas do Doc 2 ignoradas." if so_doc1 and d2.page_count > total else ""
+    return True, f"Pronto: {total} pares, {out.page_count} páginas.{ign}\n{saida}"
 
 
 def juntar(arquivos, saida, progresso, cancelar):
@@ -212,6 +215,10 @@ def interface():
 
     root = tk.Tk()
     root.title("Mesclar PDF")
+    try:  # ícone da janela (no exe, o arquivo vai junto via --add-data)
+        root.iconbitmap(os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "icone.ico"))
+    except Exception:
+        pass
     root.geometry("760x640")
     q = queue.Queue()
     cancelar = threading.Event()
@@ -220,6 +227,7 @@ def interface():
     doc1 = tk.StringVar()
     doc2 = tk.StringVar()
     ordem = tk.StringVar(value="Crescente")
+    so_doc1 = tk.BooleanVar(value=False)
     saida = tk.StringVar()
     pad1 = tk.StringVar(value=PADRAO_DOC1)
     pad2 = tk.StringVar(value=PADRAO_DOC2)
@@ -253,8 +261,12 @@ def interface():
     ttk.Button(f, textvariable=txt_m[2], command=lambda: marcar(2)).grid(row=2, column=2, sticky="ew")
 
     ttk.Label(f, text="Ordem (pela chave do Doc 1):").grid(row=3, column=0, sticky="w", pady=3)
-    ttk.Combobox(f, textvariable=ordem, values=["Crescente", "Decrescente"], state="readonly",
-                 width=14).grid(row=3, column=1, sticky="w", padx=5)
+    fo = ttk.Frame(f)
+    fo.grid(row=3, column=1, sticky="w", padx=5)
+    ttk.Combobox(fo, textvariable=ordem, values=["Crescente", "Decrescente"], state="readonly",
+                 width=14).pack(side="left")
+    ttk.Checkbutton(fo, text="Só as páginas do Doc 1 (ignorar sobras do Doc 2)", variable=so_doc1
+                    ).pack(side="left", padx=10)
 
     ttk.Label(f, text="Arquivo de saída:").grid(row=4, column=0, sticky="w", pady=3)
     ttk.Entry(f, textvariable=saida).grid(row=4, column=1, sticky="ew", padx=5)
@@ -577,7 +589,7 @@ def interface():
         escrever("Iniciando...")
         args = (os.path.join(pasta.get(), d1), os.path.join(pasta.get(), d2), out, pad1.get(), pad2.get(),
                 regiao, d, ordem.get() == "Decrescente")
-        kw = {"linha1": linhas[1], "linha2": linhas[2]}
+        kw = {"linha1": linhas[1], "linha2": linhas[2], "so_doc1": so_doc1.get()}
         threading.Thread(target=trabalho, args=(args, kw), daemon=True).start()
 
     def checar():
