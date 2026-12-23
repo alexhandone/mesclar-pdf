@@ -4,3 +4,4 @@ dist/
 *.spec
 *.pdf
 *.log.txt
+.vscode/settings.json
